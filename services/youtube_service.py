@@ -55,6 +55,8 @@ async def _yt_search(
     published_before: str | None = None,
     order: str = "date",
     channel_id: str | None = None,
+    region_code: str = "KR",
+    relevance_language: str = "ko",
 ) -> list[dict]:
     params: dict = {
         "part": "snippet",
@@ -62,8 +64,8 @@ async def _yt_search(
         "type": "video",
         "maxResults": max_results,
         "order": order,
-        "regionCode": "KR",
-        "relevanceLanguage": "ko",
+        "regionCode": region_code,
+        "relevanceLanguage": relevance_language,
         "key": YOUTUBE_API_KEY,
     }
     if published_after:
@@ -649,19 +651,81 @@ async def search_epl_videos(
         return []
 
 
-async def search_recipe_videos(recipe_name: str, max_results: int = 6) -> list[dict]:
+_RECIPE_VIDEO_EXCLUDES = (
+    "먹방", "mukbang", "モッパン", "大食い", "食べ放題", "食レポ",
+    "review", "レビュー", "restaurant", "レストラン", "お店紹介", "vlog",
+)
+_JA_COOKING_TERMS = ("作り方", "レシピ", "料理", "簡単", "つくり方", "材料")
+
+
+def _is_relevant_recipe_video(item: dict, recipe_name: str, language: str) -> bool:
+    snippet = item.get("snippet", {})
+    title = html.unescape(str(snippet.get("title", "")))
+    description = html.unescape(str(snippet.get("description", "")))
+    text = f"{title} {description}".lower()
+    if any(term.lower() in text for term in _RECIPE_VIDEO_EXCLUDES):
+        return False
+    if language == "ja":
+        has_japanese = bool(re.search(r"[ぁ-んァ-ン一-龯]", text))
+        has_cooking_intent = any(term in text for term in _JA_COOKING_TERMS)
+        return has_japanese and has_cooking_intent
+    return True
+
+
+def _recipe_video_score(item: dict, recipe_name: str, language: str) -> int:
+    snippet = item.get("snippet", {})
+    title = html.unescape(str(snippet.get("title", "")))
+    description = html.unescape(str(snippet.get("description", "")))
+    text = f"{title} {description}".lower()
+    score = 0
+    if recipe_name and recipe_name.lower() in text:
+        score += 50
+    if language == "ja":
+        score += sum(8 for term in _JA_COOKING_TERMS if term in text)
+        if any(term in text for term in ("日本の材料", "スーパー", "代用", "手軽")):
+            score += 25
+    elif any(term in text for term in ("만들기", "레시피", "요리")):
+        score += 20
+    return score
+
+
+async def search_recipe_videos(
+    recipe_name: str,
+    max_results: int = 6,
+    language: str = "ko",
+    recipe_version: str = "authentic",
+) -> list[dict]:
     """한식 레시피 YouTube 영상 검색 — 관련성 우선 검색 후 조회수 순 재정렬, 한국어 우선.
 
     order="viewCount"로 직접 검색하면 텍스트 관련성보다 조회수가 우선시되어,
     "레시피"/"만들기" 같은 흔한 키워드만 걸친 무관한 인기 영상이 섞여 나온다.
     relevance로 후보를 넉넉히 뽑은 뒤 실제 조회수로 재정렬해 관련성과 인기를 모두 확보한다.
     """
+    language = "ja" if language == "ja" else "ko"
     candidate_pool = max_results * 3
-    q = f"{recipe_name} 만들기 레시피"
-    items = await _yt_search(q, candidate_pool, order="relevance")
+    if language == "ja":
+        suffix = "作り方 日本の材料" if recipe_version == "japan" else "本格 レシピ 作り方"
+        q = f"{recipe_name} {suffix}"
+        items = await _yt_search(
+            q,
+            candidate_pool,
+            order="relevance",
+            region_code="JP",
+            relevance_language="ja",
+        )
+    else:
+        q = f"{recipe_name} 만들기 레시피"
+        items = await _yt_search(q, candidate_pool, order="relevance")
+        if not items:
+            # 기존 한국어 폴백은 유지한다.
+            items = await _yt_search(f"{recipe_name} 레시피", candidate_pool, order="relevance")
     if not items:
-        # 한국어 폴백: 레시피 단어만으로 재시도
-        items = await _yt_search(f"{recipe_name} 레시피", candidate_pool, order="relevance")
+        return []
+
+    items = [
+        item for item in items
+        if _is_relevant_recipe_video(item, recipe_name, language)
+    ]
     if not items:
         return []
 
@@ -695,13 +759,20 @@ async def search_recipe_videos(recipe_name: str, max_results: int = 6) -> list[d
         results.append({
             "videoId": vid,
             "title": snippet.get("title", ""),
+            "description": snippet.get("description", ""),
             "channelTitle": snippet.get("channelTitle", ""),
             "thumbnail": thumbnail,
+            "language": language,
+            "_relevanceScore": _recipe_video_score(item, recipe_name, language),
             "_viewCount": view_counts.get(vid, 0),
         })
 
-    results.sort(key=lambda r: r["_viewCount"], reverse=True)
+    results.sort(
+        key=lambda r: (r["_relevanceScore"], r["_viewCount"]),
+        reverse=True,
+    )
     for r in results:
+        del r["_relevanceScore"]
         del r["_viewCount"]
     return results[:max_results]
 

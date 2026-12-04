@@ -13,6 +13,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from app.trendlab import freshness, scoring
+from app.trendlab.errors import TrendLabCreditError, raise_if_credit_error
 from app.trendlab.relevance import gate_sources
 
 logger = logging.getLogger(__name__)
@@ -277,6 +278,7 @@ async def _ner_event_call(items: list[dict], source_label: str) -> dict[str, dic
             parsed = json.loads(m.group() if m else raw)
             break
         except Exception as e:
+            raise_if_credit_error(e)
             logger.warning(
                 "NER failed (%s) attempt %d: %s | raw=%s",
                 source_label, attempt + 1, e, raw[:200],
@@ -344,6 +346,7 @@ async def _validate_topic(topic: str, example_title: str) -> bool:
         logger.info("Validate '%s': valid=%s reason=%s", topic, valid, parsed.get("reason", ""))
         return valid
     except Exception as e:
+        raise_if_credit_error(e)
         logger.warning("Validate failed for '%s': %s", topic, e)
         return True  # 실패 시 통과
 
@@ -568,6 +571,10 @@ async def extract_topics(items: list[dict]) -> list[dict]:
     validated: list[dict] = []
     validate_tasks = [_validate_topic(r["topic"], r["example_title"]) for r in results[:15]]
     valid_flags = await asyncio.gather(*validate_tasks, return_exceptions=True)
+
+    for flag in valid_flags:
+        if isinstance(flag, TrendLabCreditError):
+            raise flag
 
     for r, flag in zip(results[:15], valid_flags):
         if flag is True or isinstance(flag, Exception):

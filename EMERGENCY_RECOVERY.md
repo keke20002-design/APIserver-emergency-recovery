@@ -31,3 +31,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\update_emergency_backup.ps1
 로컬 `api_emergency_backup\public`에는 비밀정보가 제거된 전체 코드가,
 `api_emergency_backup\private`에는 `.env`와 `.secrets`가 보관된다.
 스크립트는 공개용 파일에서 비밀 파일 이름과 일반적인 비밀 값 패턴도 검사한다.
+
+새 PC 이전용 비공개 ZIP 생성(백업 갱신 후):
+
+```powershell
+python scripts/build_new_pc_package.py
+```
+
+결과는 상위 폴더의 `api_emergency_backup/APIserver-new-PC-PRIVATE.zip`이다. 로컬 SQLite DB 스냅샷과 현재 사용자의 `.cloudflared/config.yml`에 지정된 터널 인증 정보도 포함한다. 공개 저장소에 업로드하지 않는다.

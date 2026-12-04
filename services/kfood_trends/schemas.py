@@ -12,13 +12,19 @@ class EvidenceArticle(BaseModel):
     publisher: str = Field(default="", max_length=200)
     published_at: datetime | None = None
     summary: str = Field(default="", max_length=2000)
+    independent_key: str = Field(default="", max_length=64)
 
 
 class TrendCandidate(BaseModel):
     food_name: str = Field(min_length=1, max_length=120)
-    category: str = Field(min_length=1, max_length=80)
+    canonical_name: str = Field(min_length=1, max_length=120)
+    aliases: list[str] = Field(default_factory=list, max_length=20)
+    trend_group: str = Field(min_length=1, max_length=120)
+    category: Literal["dessert", "snack", "food", "drink", "seasonal"]
     trend_reason_ko: str = Field(min_length=1, max_length=1200)
     evidence_indexes: list[int] = Field(min_length=1)
+    popularity_evidence_score: int = Field(ge=0, le=25)
+    japan_relevance_score: int = Field(ge=0, le=10)
     suitable_for_japan: bool = True
 
 

@@ -90,6 +90,13 @@ def test_score_source_reason_is_grounded_not_abstract():
         assert banned not in result["relevance_reason"]
 
 
+def test_score_source_matches_english_words_case_insensitively():
+    topic = "lg 트윈스 새 외국인 투수 트리스탄 벡 영입"
+    result = score_source(topic, _item("LG 트윈스, 새 외국인 투수 트리스탄 벡 영입"))
+    assert result["relevance_score"] >= STRONG_RELEVANT_THRESHOLD
+    assert result["directly_supports_topic"] is True
+
+
 # ── gate_sources — 사용자 스펙 TEST1~4 ───────────────────────────────────────
 
 def test_TEST1_no_relevant_sources_blocks():

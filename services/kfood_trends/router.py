@@ -73,8 +73,8 @@ async def publish_item(trend_id: str, allow_missing_image: bool = False):
 
 
 @admin_router.post("/{trend_id}/reject", dependencies=[Depends(require_admin)])
-async def reject_item(trend_id: str):
-    row = await repository.set_status(trend_id, "rejected")
+async def reject_item(trend_id: str, reason: str = ""):
+    row = await repository.set_status(trend_id, "rejected", reason)
     if row is None:
         raise HTTPException(404, "trend not found")
     return {"status": "success", "data": row}

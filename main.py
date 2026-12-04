@@ -63,6 +63,7 @@ from services.lck_team_detail import fetch_lck_lineup, fetch_lck_team_detail
 from services.lck_teams import LCK_TEAMS
 from services.restaurant import search_restaurants
 from services.youtube_service import search_cheer_video, search_ewc_videos, search_international_videos, search_kbo_videos,search_lck_videos, search_epl_videos, search_recipe_videos, search_bible_videos
+from services.apbc_schedule import fetch_apbc_schedule
 from services.naver_video_service import fetch_naver_lck_replay
 from services.riot_service import get_puuid_by_riot_id, get_summoner_by_puuid
 from services.epl_schedule import fetch_epl_schedule, fetch_epl_nearby, fetch_team_last_formation, fetch_team_upcoming_fixtures
@@ -95,6 +96,7 @@ from services.dashboard_router import (
 )
 from services.localcur_router import admin_router as localcur_admin_router
 from services.localcur_router import router as localcur_router
+from services.stove_transfer_router import router as stove_transfer_admin_router
 from services import schedule_sync_job
 from services.annual_leave_router import router as annual_leave_router, deliver_notifications as annual_leave_push, daily_accrual as annual_leave_accrual
 from services.kfood_trends import (
@@ -102,6 +104,8 @@ from services.kfood_trends import (
     public_router as kfood_trends_public_router,
     run_weekly_collection as run_kfood_trends_collection,
 )
+from services.beauty_router import router as beauty_router, admin_router as beauty_admin_router
+from services.beauty_service import collect_beauty_videos
 from utils.cache import cache
 
 # 성경 구절 데이터 (서버 시작 시 1회 로드)
@@ -710,6 +714,7 @@ async def lifespan(app: FastAPI):
     # scheduler.add_job(naver_ready_night,   "cron", hour=21, minute=0, id="naver_night",   timezone="Asia/Seoul")
     scheduler.add_job(annual_leave_push, "interval", minutes=1, id="annual_leave_push", replace_existing=True, max_instances=1)
     scheduler.add_job(annual_leave_accrual, "cron", hour=0, minute=5, timezone=KST, id="annual_leave_accrual", replace_existing=True)
+    scheduler.add_job(collect_beauty_videos, "cron", hour="6,18", minute=0, timezone=KST, id="beauty_collection", replace_existing=True, max_instances=1)
     scheduler.add_job(
         run_kfood_trends_collection,
         "cron",
@@ -777,8 +782,11 @@ app.include_router(annual_leave_router)
 app.include_router(dashboard_router)  # App Monetization Dashboard (/api/*)
 app.include_router(localcur_router)  # 지역화폐 알리미 앱 - 지역 마스터 데이터 (/api/v1/regions/*)
 app.include_router(localcur_admin_router)  # 지역화폐 알리미 앱 - 관리자 (/admin/schedules 등, X-Admin-Key 필요)
+app.include_router(stove_transfer_admin_router)
 app.include_router(kfood_trends_public_router)
 app.include_router(kfood_trends_admin_router)
+app.include_router(beauty_router)
+app.include_router(beauty_admin_router)
 
 
 @app.get("/parking-status")
@@ -847,6 +855,42 @@ async def get_game_schedule(
     # (기존엔 기본 5분 캐시라 경기 중에도 화면이 최대 5분간 멈춰 보였음)
     live = any(g.get("status") == "경기 중" for g in games)
     ttl = 15 if live else 300
+    cache.set(cache_key, result, ttl=ttl)
+    return result
+
+
+@app.get("/apbc/games")
+async def get_apbc_schedule(
+    date_str: str | None = Query(
+        None, alias="date", description="조회 날짜 (YYYY-MM-DD, 생략 시 대회 전체)"
+    ),
+):
+    """APBC 전용 일정, 실시간 상황, 라인업을 반환한다."""
+    target_date = None
+    if date_str:
+        try:
+            target_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+        except ValueError:
+            raise HTTPException(
+                status_code=400, detail="Invalid date format. Use YYYY-MM-DD"
+            )
+
+    cache_key = f"apbc_games_v1:{date_str or 'tournament'}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+    try:
+        games = await fetch_apbc_schedule(target_date)
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Failed to fetch APBC: {exc}")
+
+    result = {
+        "date": target_date.isoformat() if target_date else None,
+        "competition": "APBC",
+        "total_games": len(games),
+        "games": games,
+    }
+    ttl = 15 if any(g.get("status") == "경기 중" for g in games) else 300
     cache.set(cache_key, result, ttl=ttl)
     return result
 
@@ -1188,14 +1232,23 @@ async def get_supabase_config():
 
 
 @app.get("/recipe-videos")
-async def get_recipe_videos(q: str = Query(..., description="레시피 검색어 (예: 김치찌개)")):
+async def get_recipe_videos(
+    q: str = Query(..., description="레시피 검색어 (예: 김치찌개)"),
+    language: str = Query("ko", pattern="^(ko|ja)$"),
+    recipe_version: str = Query("authentic", pattern="^(authentic|japan)$"),
+    recipe_id: str = Query(""),
+):
     """K-Food 레시피 YouTube 영상 목록 검색 — title/thumbnail/channelTitle 포함 (24시간 캐시)."""
-    cache_key = f"recipe_videos_v4:{q}"
+    cache_key = f"recipe_videos_v5:{recipe_id or q}:{language}:{recipe_version}"
     cached = cache.get(cache_key)
     if cached:
         return cached
     try:
-        videos = await search_recipe_videos(q)
+        videos = await search_recipe_videos(
+            q,
+            language=language,
+            recipe_version=recipe_version,
+        )
     except Exception as e:
         logger.error("Recipe YouTube search failed for '%s': %s", q, e)
         raise HTTPException(status_code=502, detail="YouTube search failed")
@@ -1532,7 +1585,7 @@ async def get_lck_standings():
     import httpx as _httpx
     url = "https://esports-api.lolesports.com/persisted/gw/getSchedule"
     headers = {
-        "x-api-key": "0TvQnueqKa5mxJntVWt0w4LpLfEkrV1Ta8rQBb9Z",
+        "x-api-key": os.getenv("LOL_ESPORTS_API_KEY", ""),
         "User-Agent": "Mozilla/5.0",
     }
     params = {"hl": "ko-KR", "leagueId": "98767991310872058"}
@@ -1764,6 +1817,15 @@ async def clear_worldcup_cache():
     """월드컵 캐시 강제 초기화 (서버 코드 변경 후 즉시 반영용)."""
     cache.delete_prefix("worldcup:")
     return {"cleared": True, "message": "worldcup:* 캐시 삭제 완료"}
+
+
+@app.get("/stove-board")
+async def stove_board():
+    from services.stove_board import get_stove_board
+    try:
+        return await get_stove_board()
+    except Exception:
+        raise HTTPException(status_code=503, detail="선수 이동 현황을 준비하지 못했습니다")
 
 
 @app.get("/sports-news")
@@ -2821,6 +2883,12 @@ async def blog_admin_page():
         </div>
         <button id="trendlab-btn" class="btn" onclick="runTrendLab()" style="font-size:13px;padding:8px 20px;background:#dc2626;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:600;">🔬 TrendLab 분석</button>
       </div>
+      <form onsubmit="event.preventDefault(); generateCustomTopic(this)" style="padding:16px;margin-bottom:16px;background:#f8fafc;border-radius:12px;">
+        <label for="customTopic" style="font-weight:700;">원하는 주제로 기사 만들기</label>
+        <p style="font-size:13px;color:#64748b;">주제와 핵심 키워드를 입력하면 관련 자료를 조사해 기사 초안을 만듭니다. 생성된 글은 아래 대기중 목록에서 확인하세요.</p>
+        <input id="customTopic" required maxlength="200" placeholder="예: 전기차 배터리 재활용 기술과 활용 사례" style="width:100%;box-sizing:border-box;padding:12px;margin-bottom:10px;">
+        <button type="submit" class="btn">자료 조사 · 기사 생성</button>
+      </form>
       <div id="trendlab-result"></div>
       <!-- TrendLab 포스트 목록 -->
       <div style="margin-top:20px;border-top:1px solid #e5e7eb;padding-top:16px;">
@@ -2865,6 +2933,7 @@ async def blog_admin_page():
     </div>
     <div id="naverPreviewBody" style="font-family:'Apple SD Gothic Neo',sans-serif;font-size:15px;line-height:1.9;color:#1f2937;"></div>
     <div style="margin-top:16px;text-align:right;">
+      <button onclick="copyNaverContent()" style="background:#16a34a;color:white;border:none;border-radius:8px;padding:8px 18px;cursor:pointer;font-size:14px;margin-right:8px;">네이버용 복사</button>
       <button onclick="closeNaverPreview()" style="background:#6366f1;color:white;border:none;border-radius:8px;padding:8px 18px;cursor:pointer;font-size:14px;">닫기</button>
     </div>
   </div>
@@ -2876,6 +2945,7 @@ async def blog_admin_page():
 let creds = null;
 let chartDaily = null;
 let chartTopics = null;
+let _naverPreviewHtml = '';
 
 // 세션 복원 — 새로고침 후에도 로그인 유지 (스크립트 로드 시 즉시 실행)
 (function restoreSession() {
@@ -2915,13 +2985,23 @@ async function runTrendLab() {
   finally { if (btn) { btn.disabled = false; btn.classList.remove('btn-loading'); btn.innerHTML = '🔬 TrendLab 분석'; } }
 }
 
-async function generateTrendLabPost(topic, category, btn) {
+async function generateCustomTopic(form) {
+  const topic = document.getElementById('customTopic').value.trim();
+  if (!topic) { showToast('주제를 입력해주세요'); return; }
+  const btn = form.querySelector('button');
+  await generateTrendLabPost(topic, '기타', btn, true);
+  btn.disabled = false;
+  btn.classList.remove('btn-loading');
+  btn.textContent = '자료 조사 · 기사 생성';
+}
+
+async function generateTrendLabPost(topic, category, btn, custom = false) {
   if (btn) { btn.disabled = true; btn.classList.add('btn-loading'); btn.innerHTML = '<span class="spinner"></span>생성 중...'; btn.style.opacity = '1'; }
   showToast(`✍️ "${topic}" 포스트 생성 중...`);
   const encTopic = encodeURIComponent(topic);
   const encCat = encodeURIComponent(category);
   try {
-    const r = await fetch(`/trendlab/generate?topic=${encTopic}&category=${encCat}`, { method: 'POST' });
+    const r = await fetch(`/trendlab/generate?topic=${encTopic}&category=${encCat}&custom=${custom}`, { method: 'POST' });
     const d = await r.json();
     if (!r.ok) {
       const detail = d.detail;
@@ -3063,9 +3143,50 @@ async function previewNaverContent(id) {
     const d = await r.json();
     const modal = document.getElementById('naverPreviewModal');
     document.getElementById('naverPreviewTitle').textContent = d.title || '';
-    document.getElementById('naverPreviewBody').innerHTML = (d.content || '').replace(/\\n/g, '');
+    _naverPreviewHtml = (d.content || '').replace(/\\n/g, '');
+    _naverPreviewHtml = makeNaverPasteHtml(_naverPreviewHtml);
+    document.getElementById('naverPreviewBody').innerHTML = _naverPreviewHtml;
     modal.style.display = 'flex';
   } catch(e) { showToast('미리보기 실패: ' + e.message); }
+}
+
+function makeNaverPasteHtml(html) {
+  // Existing READY posts may still contain <mark>.  Naver can drop its
+  // browser-default highlight stylesheet, so make the highlight explicit.
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll('mark').forEach(mark => {
+    const span = doc.createElement('span');
+    span.setAttribute('style', 'background-color:#fff59d;color:inherit;padding:0 2px;border-radius:2px;');
+    span.innerHTML = mark.innerHTML;
+    mark.replaceWith(span);
+  });
+  return doc.body.innerHTML;
+}
+
+async function copyNaverContent() {
+  try {
+    const html = makeNaverPasteHtml(_naverPreviewHtml);
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const text = doc.body.innerText || doc.body.textContent || '';
+    if (navigator.clipboard && window.ClipboardItem) {
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/html': new Blob([html], {type: 'text/html'}),
+        'text/plain': new Blob([text], {type: 'text/plain'})
+      })]);
+    } else {
+      const range = document.createRange();
+      const body = document.getElementById('naverPreviewBody');
+      range.selectNodeContents(body);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.execCommand('copy');
+      selection.removeAllRanges();
+    }
+    showToast('네이버 블로그용 서식으로 복사했습니다.');
+  } catch(e) {
+    showToast('복사 실패: ' + e.message);
+  }
 }
 
 function closeNaverPreview() {
@@ -3353,12 +3474,14 @@ async def trendlab_analyze():
 
 
 @app.post("/trendlab/generate")
-async def trendlab_generate(topic: str = Query(...), category: str = Query(default="기타")):
+async def trendlab_generate(topic: str = Query(..., min_length=1, max_length=200), category: str = Query(default="기타"), custom: bool = Query(False)):
     """TrendLab: 특정 토픽으로 포스트 생성 → drafts + DB READY 저장."""
     from app.trendlab.relevance import TrendLabBlockedError
     try:
         from app.trendlab.service import run_trendlab_generate
-        result = await run_trendlab_generate(topic, category)
+        if not topic.strip():
+            raise ValueError("주제를 입력해주세요")
+        result = await run_trendlab_generate(topic.strip(), category, custom=custom)
         return result
     except TrendLabBlockedError as e:
         # 서버 오류가 아니라 "이 topic은 관련 근거가 부족해 글을 쓰지 않는다"는 정상적인

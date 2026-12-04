@@ -146,6 +146,8 @@ async def get_pending_team_news(
                 q = q.eq("team", team)
             if news_type:
                 q = q.eq("type", news_type)
+            else:
+                q = q.neq("type", "transfer")
             return q.execute()
 
         result = await _run_sync(_query)
@@ -175,6 +177,8 @@ async def get_approved_team_news(
                 q = q.eq("team", team)
             if news_type:
                 q = q.eq("type", news_type)
+            else:
+                q = q.neq("type", "transfer")
             return q.execute()
 
         result = await _run_sync(_query)

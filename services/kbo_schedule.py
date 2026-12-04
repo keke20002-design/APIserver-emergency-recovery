@@ -518,6 +518,9 @@ async def fetch_kbo_schedule(target_date: date | None = None) -> list[dict]:
     params = {
         "fields": "basic,schedule,baseball,manualRelayUrl",
         "upperCategoryId": "kbaseball",
+        # APBC 등 단기 국제대회는 각 전용 화면/API에서 조회한다.
+        # 기존 KBO 정규시즌·포스트시즌 일정에는 KBO 카테고리만 포함한다.
+        "categoryIds": "kbo",
         "fromDate": date_str,
         "toDate": date_str,
         "size": "500",
@@ -535,6 +538,15 @@ async def fetch_kbo_schedule(target_date: date | None = None) -> list[dict]:
             )
             response.raise_for_status()
             data = response.json()
+            # Naver sometimes ignores categoryIds and returns every kbaseball
+            # competition for the date. Keep the long-lived KBO endpoint pure;
+            # short tournaments such as APBC have separate endpoints/screens.
+            result = data.get("result") or {}
+            if isinstance(result.get("games"), list):
+                result["games"] = [
+                    game for game in result["games"]
+                    if game.get("categoryId") == "kbo"
+                ]
     except httpx.HTTPError as e:
         logger.error("Failed to fetch KBO schedule: %s", e)
         raise RuntimeError(f"Failed to fetch KBO schedule: {e}")

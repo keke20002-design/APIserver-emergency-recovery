@@ -411,6 +411,17 @@ def _style_headings(content: str) -> str:
     return _H2_PLAIN.sub(_H2_STYLED, content)
 
 
+_MARK_TAG = re.compile(r"<mark(?:\s[^>]*)?>([\s\S]*?)</mark>", re.IGNORECASE)
+
+
+def _style_highlights(content: str) -> str:
+    """네이버 붙여넣기에서 유지되도록 mark를 인라인 강조 span으로 변환한다."""
+    return _MARK_TAG.sub(
+        r'<span style="background-color:#fff59d;color:inherit;padding:0 2px;border-radius:2px;">\1</span>',
+        content,
+    )
+
+
 def _fix_component_styles(content: str) -> str:
     """컴포넌트 배경색이 잘못 생성된 경우 텍스트 식별자 기준으로 강제 교정."""
     for pattern, replacement in _COMP_FIX:
@@ -795,6 +806,7 @@ class NaverKRGenerator(ContentGenerator):
         content = _replace_component_labels(content)
         content = _fix_component_styles(content)
         content = _style_headings(content)
+        content = _style_highlights(content)
         if _REPEATED_ENDINGS.search(content):
             logger.warning("Repeated endings detected — keyword=%s", keyword)
 

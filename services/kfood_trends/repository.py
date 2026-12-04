@@ -34,12 +34,23 @@ def food_key(title_ko: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
-async def recently_exists(title_ko: str, days: int = 90) -> bool:
+async def recently_exists(title_ko: str, days: int = 180) -> bool:
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     key = food_key(title_ko)
     result = await _run(lambda: _client().table(TABLE).select("id").eq("food_key", key)
                         .gte("created_at", cutoff).limit(1).execute())
     return bool(result.data)
+
+
+async def recent_metadata(days: int = 180) -> list[dict]:
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    columns = "id,title_ko,canonical_name,aliases,trend_group,category,status,created_at"
+    result = await _run(
+        lambda: _client().table(TABLE).select(columns)
+        .in_("status", ["draft", "published", "rejected"])
+        .gte("created_at", cutoff).order("created_at", desc=True).execute()
+    )
+    return result.data or []
 
 
 async def insert_draft(payload: dict) -> dict:
@@ -85,10 +96,12 @@ async def update(trend_id: str, payload: dict) -> dict | None:
     return result.data[0] if result.data else None
 
 
-async def set_status(trend_id: str, status: str) -> dict | None:
+async def set_status(trend_id: str, status: str, rejection_reason: str | None = None) -> dict | None:
     values = {"status": status, "updated_at": datetime.now(timezone.utc).isoformat()}
     if status == "published":
         values["published_at"] = datetime.now(timezone.utc).isoformat()
+    if status == "rejected":
+        values["rejection_reason"] = (rejection_reason or "").strip()[:500] or None
     result = await _run(lambda: _client().table(TABLE).update(values).eq("id", trend_id).execute())
     return result.data[0] if result.data else None
 

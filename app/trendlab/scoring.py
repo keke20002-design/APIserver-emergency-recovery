@@ -20,6 +20,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from app.trendlab.errors import raise_if_credit_error
 from app.trendlab import freshness
 from app.trendlab.relevance import RelevanceGateResult, _tokenize
 
@@ -337,6 +338,7 @@ async def _llm_cluster_map(topics: list[dict]) -> dict[str, str] | None:
         raw = re.sub(r"\s*```$", "", raw)
         parsed = json.loads(raw)
     except Exception as e:
+        raise_if_credit_error(e)
         logger.warning("LLM topic clustering failed: %s", e)
         return None
 

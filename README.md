@@ -3,6 +3,8 @@
 이 저장소는 APIserver 장애 시 다른 Windows PC에서 서버를 복구하기 위한 공개용 소스입니다.
 API 키와 비밀번호는 포함되어 있지 않으므로 기존 서버에서 보관한 `.env` 파일이 필요합니다.
 
+새 PC 자동 설치는 [NEW_PC_SETUP.md](NEW_PC_SETUP.md)를 참고하세요. 비공개 이전 ZIP을 압축 해제한 뒤 `install_new_pc.bat`을 실행하면 Python부터 설치합니다.
+
 ## 임시 PC에서 구동하기
 
 ### 1. 준비

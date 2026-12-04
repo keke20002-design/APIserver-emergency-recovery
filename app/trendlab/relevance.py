@@ -42,10 +42,17 @@ def score_source(topic: str, source_item: dict) -> dict:
     if not topic_words:
         return {"relevance_score": 0, "relevance_reason": "topic이 비어있음", "directly_supports_topic": False}
 
+    # 영문 팀명·제품명은 입력과 기사 표기가 자주 다르다(예: lg ↔ LG).
+    # Unicode casefold로 비교하되, 사유 표시에 쓰는 단어는 원문 형태를 유지한다.
+    title_folded = title.casefold()
+    desc_folded = desc.casefold()
     non_numeric = [w for w in topic_words if not w.isdigit()]
-    title_hits = [w for w in topic_words if w in title]
-    non_numeric_title_hits = [w for w in non_numeric if w in title]
-    desc_only_hits = [w for w in non_numeric if w in desc and w not in title]
+    title_hits = [w for w in topic_words if w.casefold() in title_folded]
+    non_numeric_title_hits = [w for w in non_numeric if w.casefold() in title_folded]
+    desc_only_hits = [
+        w for w in non_numeric
+        if w.casefold() in desc_folded and w.casefold() not in title_folded
+    ]
 
     # 제목에 숫자 아닌 핵심 단어가 하나도 없으면 이 source는 topic을 직접 다루지 않는 것으로 본다
     # (연도 같은 숫자 하나만 겹치는 기사를 근거로 인정하면 "2026" 하나로 무관한 기사가 다 들어온다).
@@ -62,7 +69,7 @@ def score_source(topic: str, source_item: dict) -> dict:
             "directly_supports_topic": False,
         }
 
-    if topic.strip() and topic.strip() in title:
+    if topic.strip() and topic.strip().casefold() in title_folded:
         return {
             "relevance_score": 98,
             "relevance_reason": f"제목에 topic 문구 '{topic.strip()}'가 그대로 포함됨",

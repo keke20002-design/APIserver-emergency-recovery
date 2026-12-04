@@ -1,76 +1,76 @@
 {
   "team": "일본",
-  "date": "2026-09-27",
+  "date": "2026-11-15",
   "batters": [
     {
       "order": 1,
-      "name": "T.쿠마다",
+      "name": "T.마사키",
+      "position": "一",
+      "season_avg": "0.250",
+      "season_hr": null,
+      "season_rbi": null
+    },
+    {
+      "order": 2,
+      "name": "R.무네야마",
+      "position": "유",
+      "season_avg": "0.500",
+      "season_hr": null,
+      "season_rbi": null
+    },
+    {
+      "order": 3,
+      "name": "M.니시카와",
+      "position": "우",
+      "season_avg": "0.750",
+      "season_hr": null,
+      "season_rbi": null
+    },
+    {
+      "order": 4,
+      "name": "K.야마구치",
       "position": "지",
       "season_avg": "0.000",
       "season_hr": null,
       "season_rbi": null
     },
     {
-      "order": 2,
-      "name": "M.소에다",
-      "position": "二",
-      "season_avg": "0.250",
-      "season_hr": null,
-      "season_rbi": null
-    },
-    {
-      "order": 3,
-      "name": "M.무코야마",
-      "position": "좌",
-      "season_avg": "0.250",
-      "season_hr": null,
-      "season_rbi": null
-    },
-    {
-      "order": 4,
-      "name": "R.아이자와",
-      "position": "중",
-      "season_avg": "0.250",
-      "season_hr": null,
-      "season_rbi": null
-    },
-    {
       "order": 5,
-      "name": "Y.야노",
-      "position": "유",
-      "season_avg": "0.000",
-      "season_hr": null,
-      "season_rbi": null
-    },
-    {
-      "order": 6,
-      "name": "S.미즈타니",
-      "position": "우",
-      "season_avg": "0.500",
-      "season_hr": null,
-      "season_rbi": null
-    },
-    {
-      "order": 7,
-      "name": "Y.사토",
+      "name": "S.와타나베",
       "position": "三",
       "season_avg": "0.250",
       "season_hr": null,
       "season_rbi": null
     },
     {
-      "order": 8,
-      "name": "M.마루야마",
-      "position": "一",
+      "order": 6,
+      "name": "R.와타라이",
+      "position": "좌",
+      "season_avg": "0.250",
+      "season_hr": null,
+      "season_rbi": null
+    },
+    {
+      "order": 7,
+      "name": "S.하세가와",
+      "position": "중",
       "season_avg": "0.000",
       "season_hr": null,
       "season_rbi": null
     },
     {
-      "order": 9,
-      "name": "Y.츠지모토",
+      "order": 8,
+      "name": "T.코지마",
       "position": "포",
-      "season_avg": "0.333",
+      "season_avg": "0.250",
+      "season_hr": null,
+      "season_rbi": null
+    },
+    {
+      "order": 9,
+      "name": "Y.쇼지",
+      "position": "二",
+      "season_avg": "0.500",
       "season_hr": null,
       "season_rbi": null
     }

@@ -8,6 +8,8 @@ api긴급복구파일/
 api_emergency_backup/
 
 # python
+.venv/
+.tools/
 __pycache__/
 *.pyc
 *.pyo

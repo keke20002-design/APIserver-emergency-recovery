@@ -3,10 +3,18 @@ from __future__ import annotations
 import os
 
 DEFAULT_QUERIES = (
-    "두쫀쿠 두바이 쫀득 쿠키 트렌드",
-    "SNS 화제 디저트 신메뉴 유행",
-    "버터떡 우베 디저트 인기",
-    "요즘 인기 한국 간식 디저트",
+    "요즘 한국 유행 디저트",
+    "SNS 화제 디저트",
+    "한국 인기 베이커리 신메뉴",
+    "요즘 유행 간식",
+    "한국 편의점 인기 간식",
+    "SNS 화제 인기 과자",
+    "요즘 한국 유행 음식",
+    "SNS 화제 먹거리",
+    "한국 인기 카페 음료",
+    "SNS 화제 음료",
+    "제철 인기 간식",
+    "계절 한정 디저트",
 )
 
 
@@ -17,6 +25,13 @@ def search_queries() -> tuple[str, ...]:
 
 
 LOOKBACK_DAYS = 14
+RECENT_PRIORITY_DAYS = 7
 MAX_CANDIDATES = 5
-MIN_CANDIDATES = 3
 NEWS_PER_QUERY = 20
+MAX_NEWS_RESULTS = 240
+EXISTING_LOOKBACK_DAYS = 180
+HISTORY_LOOKBACK_DAYS = 730
+SAME_GROUP_LOOKBACK_DAYS = 60
+DRAFT_SCORE_THRESHOLD = 70
+REVIEW_SCORE_THRESHOLD = 50
+RELEVANCE_QUERY_INDEXES = frozenset({1, 5, 7, 9})

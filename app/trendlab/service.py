@@ -98,7 +98,7 @@ def _strip_top10_for_response(top10: list[dict]) -> list[dict]:
     return [{k: v for k, v in t.items() if k != "source_items"} for t in top10]
 
 
-async def run_trendlab_generate(topic: str, category: str) -> dict:
+async def run_trendlab_generate(topic: str, category: str, custom: bool = False) -> dict:
     """
     특정 토픽으로 포스트 생성 → drafts + DB READY 저장.
     반환: {"title", "keyword", "category", "db_id", "thumbnail_url", "files"}
@@ -121,7 +121,29 @@ async def run_trendlab_generate(topic: str, category: str) -> dict:
             )
 
     logger.info("TrendLab: generating post for '%s' (%s)", topic, category)
-    post = await generate_trendlab_post(topic, _last_top10, category=category)
+    candidates = _last_top10
+    if custom:
+        from services.naver_api import search_news
+        from urllib.parse import urlsplit
+        from app.trendlab.freshness import parse_to_utc
+        news = await search_news(topic, display=30, sort="sim")
+        sources = []
+        seen = set()
+        for item in news:
+            url = item.get("originallink") or item.get("link", "")
+            if not url or url in seen:
+                continue
+            seen.add(url)
+            published = parse_to_utc(item.get("pub_date", ""))
+            sources.append({
+                "source": "naver", "title": item.get("title", ""),
+                "description": item.get("description", ""), "url": url,
+                "publisher": urlsplit(url).hostname or "",
+                "published_at": published.isoformat() if published else None,
+            })
+        candidates = [{"topic": topic, "source_items": sources}]
+        category = "정보" if category == "기타" else category
+    post = await generate_trendlab_post(topic, candidates, category=category)
 
     # 썸네일
     thumbnail_url: str | None = None

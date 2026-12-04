@@ -40,6 +40,15 @@ alter table public.kfood_trends add column if not exists cooking_time_minutes in
 alter table public.kfood_trends add column if not exists difficulty text;
 alter table public.kfood_trends add column if not exists collected_at timestamptz default now();
 alter table public.kfood_trends add column if not exists updated_at timestamptz default now();
+alter table public.kfood_trends add column if not exists canonical_name text;
+alter table public.kfood_trends add column if not exists aliases jsonb not null default '[]'::jsonb;
+alter table public.kfood_trends add column if not exists trend_group text;
+alter table public.kfood_trends add column if not exists trend_score integer;
+alter table public.kfood_trends add column if not exists score_breakdown jsonb not null default '{}'::jsonb;
+alter table public.kfood_trends add column if not exists independent_source_count integer not null default 0;
+alter table public.kfood_trends add column if not exists latest_evidence_at timestamptz;
+alter table public.kfood_trends add column if not exists duplicate_result text;
+alter table public.kfood_trends add column if not exists rejection_reason text;
 
 update public.kfood_trends
 set title_ko = coalesce(nullif(title_ko, ''), title_ja),
@@ -58,6 +67,10 @@ update public.kfood_trends
 set food_key = encode(digest(lower(regexp_replace(title_ko, '\s+', '', 'g')), 'sha256'), 'hex')
 where food_key is null;
 
+update public.kfood_trends
+set canonical_name = coalesce(nullif(canonical_name, ''), title_ko)
+where canonical_name is null or canonical_name = '';
+
 alter table public.kfood_trends alter column food_key set not null;
 alter table public.kfood_trends alter column title_ko set not null;
 alter table public.kfood_trends alter column category set not null;
@@ -73,6 +86,8 @@ alter table public.kfood_trends alter column steps_ja drop not null;
 alter table public.kfood_trends alter column published_at drop not null;
 create index if not exists kfood_trends_status_published_idx on public.kfood_trends(status, published_at desc);
 create index if not exists kfood_trends_food_key_created_idx on public.kfood_trends(food_key, created_at desc);
+create index if not exists kfood_trends_canonical_created_idx on public.kfood_trends(canonical_name, created_at desc);
+create index if not exists kfood_trends_group_created_idx on public.kfood_trends(trend_group, created_at desc);
 
 create table if not exists public.kfood_trend_runs (
   id uuid primary key default gen_random_uuid(),

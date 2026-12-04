@@ -15,14 +15,14 @@ New-Item -ItemType Directory -Force -Path $publicRoot, $privateRoot | Out-Null
 
 $excludedDirs = @(
     '.git', '.venv', '.pytest_cache', '.claude', '.secrets', '__pycache__',
-    'api_emergency_backup', 'drafts'
+    'api_emergency_backup', 'drafts', '.tools', 'venv'
 )
 $excludedFiles = @(
     '.env', '.env.*', '*.log', '*.db', '*.pyc', '*.pyo', '*.pem', '*.key',
     '*.p12', '*.pfx', 'google-services.json', '*service-account*.json',
     '*credentials*.json', 'startup_err.txt', '*.log.*', '*.png', '*.html',
     'result.json', 'raw.txt', '*_check.txt', 'test_cells.txt', 'daejeon_test.txt',
-    'names2.txt', 'gocheok2.txt', 'questions.md', 'test_replay.py'
+    'names2.txt', 'gocheok2.txt', 'questions.md', 'test_replay.py', '*.db-wal', '*.db-shm', '*.zip'
 )
 
 $robocopyArgs = @($sourceRoot, $publicRoot, '/MIR', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/XD')
@@ -32,6 +32,19 @@ $robocopyArgs += $excludedFiles
 & robocopy @robocopyArgs | Out-Null
 if ($LASTEXITCODE -ge 8) {
     throw "Public backup copy failed (robocopy exit code $LASTEXITCODE)."
+}
+
+# Robocopy exclusions also preserve old destination files; remove stale excluded files.
+$resolvedPublic = [IO.Path]::GetFullPath($publicRoot).TrimEnd('\') + '\'
+Get-ChildItem -LiteralPath $publicRoot -Recurse -Force -File | ForEach-Object {
+    $candidate = $_
+    $excluded = $false
+    foreach ($pattern in $excludedFiles) {
+        if ($candidate.Name -like $pattern) { $excluded = $true; break }
+    }
+    if ($excluded -and $candidate.FullName.StartsWith($resolvedPublic, [StringComparison]::OrdinalIgnoreCase)) {
+        Remove-Item -LiteralPath $candidate.FullName -Force
+    }
 }
 
 if (Test-Path (Join-Path $sourceRoot '.env')) {
