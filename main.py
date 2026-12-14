@@ -1344,6 +1344,8 @@ from services.kfood_ai import router as kfood_ai_router
 app.include_router(kfood_ai_router)
 from services.grace_garden_ai import router as grace_garden_ai_router
 app.include_router(grace_garden_ai_router)  # Grace Garden QT 앱 AI (/grace/ai/*, Firebase 토큰 필요)
+from services.grace_garden_qt import router as grace_garden_qt_router
+app.include_router(grace_garden_qt_router)  # Grace Garden 오늘의 QT 본문 (/grace/qt/today, 매일성경)
 
 
 @app.post("/recipe-summarize")
